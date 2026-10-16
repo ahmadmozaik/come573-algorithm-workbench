@@ -93,4 +93,3 @@ Do not commit directly to `main`. See [CONTRIBUTING.md](CONTRIBUTING.md) and [do
 ## Current status
 
 Repository foundation created. Algorithm implementations have not yet been assigned as pull requests.
-
