@@ -1,9 +1,8 @@
-"""Unit tests for IntroSort, TimSort, and Python reference comparisons."""
-
 from __future__ import annotations
 
 import random
 import unittest
+from typing import Any
 
 from algorithm_workbench.algorithms.sorting import (
     INTROSORT_METADATA,
@@ -21,8 +20,6 @@ from algorithm_workbench.algorithms.sorting import (
 
 
 class IntroSortTests(unittest.TestCase):
-    """Test suite for the IntroSort implementation."""
-
     def test_metadata_properties(self) -> None:
         self.assertEqual(INTROSORT_METADATA.name, "IntroSort")
         self.assertEqual(INTROSORT_METADATA.category, "hybrid_sorting")
@@ -44,7 +41,6 @@ class IntroSortTests(unittest.TestCase):
         self.assertEqual(single_res.metrics.comparisons, 0)
 
     def test_walkthrough_eight_element_example(self) -> None:
-        """Verify the 8-element walkthrough from the technical specification."""
         xs = [18, 5, 22, 14, 3, 19, 1, 12]
         result = introsort(xs, threshold=2, max_depth=1)
 
@@ -79,7 +75,7 @@ class IntroSortTests(unittest.TestCase):
             list(range(120)),
             list(range(120, 0, -1)),
             [rng.randint(-500, 500) for _ in range(200)],
-            list(range(60)) + list(range(60, 0, -1)),  # organ-pipe
+            list(range(60)) + list(range(60, 0, -1)),
         ]
         for data in distributions:
             result = introsort(data)
@@ -98,14 +94,16 @@ class IntroSortTests(unittest.TestCase):
         self.assertEqual(original, [1, 3, 4, 7, 9])
 
     def test_invalid_inputs_raise_errors(self) -> None:
+        bad_input: Any = "not-a-list-of-elements"
+        mixed_input: list[Any] = [1, "incompatible"]
         with self.assertRaises(TypeError):
-            introsort("not-a-list-of-elements")  # type: ignore[arg-type]
+            introsort(bad_input)
         with self.assertRaises(ValueError):
             introsort([1, 2, 3], threshold=0)
         with self.assertRaises(ValueError):
             introsort([1, 2, 3], max_depth=-1)
         with self.assertRaises(TypeError):
-            introsort([1, "incompatible"])  # type: ignore[list-item]
+            introsort(mixed_input)
 
     def test_compute_max_depth(self) -> None:
         self.assertEqual(compute_max_depth(0), 0)
@@ -115,8 +113,6 @@ class IntroSortTests(unittest.TestCase):
 
 
 class TimSortTests(unittest.TestCase):
-    """Test suite for the TimSort implementation."""
-
     def test_metadata_properties(self) -> None:
         self.assertEqual(TIMSORT_METADATA.name, "TimSort")
         self.assertEqual(TIMSORT_METADATA.category, "hybrid_sorting")
@@ -137,7 +133,6 @@ class TimSortTests(unittest.TestCase):
         self.assertEqual(single_res.metrics.comparisons, 0)
 
     def test_walkthrough_twelve_element_example(self) -> None:
-        """Verify the 12-element walkthrough from the technical specification."""
         data = [5, 10, 15, 3, 20, 18, 12, 8, 6, 7, 25, 2]
         result = timsort(data, min_run=4, min_gallop=3)
 
@@ -166,7 +161,6 @@ class TimSortTests(unittest.TestCase):
 
     def test_staircase_and_random_distributions(self) -> None:
         rng = random.Random(2026)
-        # Disjoint staircase runs to exercise Galloping Mode heavily
         staircase: list[int] = []
         for block in range(8):
             staircase.extend(range(block * 50, block * 50 + 40))
@@ -175,7 +169,6 @@ class TimSortTests(unittest.TestCase):
         res_random = timsort(staircase, min_run=16, min_gallop=4)
         self.assertEqual(res_random.output, sorted(staircase))
 
-        # Two large blocks that trigger right-to-left and left-to-right galloping
         disjoint_runs = list(range(100, 150)) + list(range(0, 50))
         res_gallop = timsort(disjoint_runs, min_run=16, min_gallop=3)
         self.assertEqual(res_gallop.output, list(range(0, 50)) + list(range(100, 150)))
@@ -193,14 +186,16 @@ class TimSortTests(unittest.TestCase):
         self.assertEqual(original, [1, 4, 8, 9, 12])
 
     def test_invalid_inputs_raise_errors(self) -> None:
+        bad_input: Any = b"bytes-input"
+        mixed_input: list[Any] = [1, "incompatible"]
         with self.assertRaises(TypeError):
-            timsort(b"bytes-input")  # type: ignore[arg-type]
+            timsort(bad_input)
         with self.assertRaises(ValueError):
             timsort([1, 2, 3], min_run=0)
         with self.assertRaises(ValueError):
             timsort([1, 2, 3], min_gallop=0)
         with self.assertRaises(TypeError):
-            timsort([1, "incompatible"])  # type: ignore[list-item]
+            timsort(mixed_input)
 
     def test_compute_min_run(self) -> None:
         self.assertEqual(compute_min_run(0), 0)
@@ -209,8 +204,6 @@ class TimSortTests(unittest.TestCase):
 
 
 class ReferenceComparisonTests(unittest.TestCase):
-    """Test suite comparing IntroSort and TimSort with Python's built-in sort."""
-
     def test_reference_metadata_and_comparison_counting(self) -> None:
         self.assertTrue(PYTHON_REFERENCE_METADATA.stable)
         res = python_reference_sort([5, 1, 4, 2, 3])
@@ -223,7 +216,7 @@ class ReferenceComparisonTests(unittest.TestCase):
             [],
             [1],
             [5, 5, 5, 5, 5],
-            [rng.randint(0, 15) for _ in range(180)],  # heavy duplicates (stability check)
+            [rng.randint(0, 15) for _ in range(180)],
             list(range(150)),
             list(range(150, 0, -1)),
             [rng.randint(-1000, 1000) for _ in range(250)],

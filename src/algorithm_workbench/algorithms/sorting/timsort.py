@@ -1,22 +1,3 @@
-"""TimSort (Adaptive, Stable Hybrid Merge + Insertion Sort) implementation.
-
-References:
-    - Peters, T. (2002). "Timsort description." Python Software Foundation
-      (CPython Objects/listsort.txt).
-    - Schou, J. K. R., & Wang, B. (2024). "PersiSort: A New Perspective on
-      Adaptive Sorting Based on Persistence." Proceedings of the 36th Canadian
-      Conference on Computational Geometry (CCCG 2024).
-    - Gelling, W. C., Nebel, M. E., Smith, B., & Wild, S. (2023).
-      "Multiway Powersort." Proceedings of the Symposium on Algorithm
-      Engineering and Experiments (ALENEX 2023), pp. 190-200.
-      https://arxiv.org/abs/2209.06909
-    - Akobre, S., Wiredu, J. K., Aabaah, I., & Wumpini, U. A. (2025).
-      "A Unified Framework for Theoretical and Experimental Evaluation of Classical
-      and Modern Sorting Algorithms in Real-Time Systems." Journal of Information
-      Systems and Informatics, 7(4), 3143-3185.
-      https://doi.org/10.63158/journalisi.v7i4.1287
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -41,28 +22,17 @@ TIMSORT_METADATA = AlgorithmMetadata(
     stable=True,
     in_place=False,
     requires_sorted_input=False,
-    notes=(
-        "Adaptive, stable hybrid sorting algorithm combining natural run detection, "
-        "Insertion Sort extension to min_run, balanced run-stack merge invariants, "
-        "and Galloping Mode (AdaptMerge) via exponential and binary search."
-    ),
+    notes="Adaptive, stable hybrid sorting combining Merge Sort, Insertion Sort, and Galloping Mode.",
 )
 
 
 @dataclass(slots=True)
 class _Run:
-    """Contiguous sorted run [start, start + length) on the TimSort stack."""
-
     start: int
     length: int
 
 
 def compute_min_run(n: int, min_merge: int = DEFAULT_MIN_MERGE) -> int:
-    """Compute the minimum run length in [min_merge // 2, min_merge].
-
-    Following Tim Peters (2002), shifts ``n`` right until it is smaller than
-    ``min_merge`` while setting ``r = 1`` if any shifted-off bits are non-zero.
-    """
     if n < 0:
         raise ValueError("n must be non-negative.")
     if min_merge < 1:
@@ -80,7 +50,6 @@ def _reverse_slice(
     high: int,
     metrics: OperationMetrics,
 ) -> None:
-    """Reverse arr[low:high] in-place."""
     i = low
     j = high - 1
     while i < j:
@@ -97,19 +66,12 @@ def _count_run_and_make_ascending(
     high: int,
     metrics: OperationMetrics,
 ) -> int:
-    """Detect the natural run starting at ``low`` and make it ascending.
-
-    A run is either non-decreasing (``arr[k - 1] <= arr[k]``) or strictly
-    decreasing (``arr[k - 1] > arr[k]``). Strictly decreasing runs are reversed
-    in-place so that equal elements are never reversed, preserving stability.
-    """
     run_hi = low + 1
     if run_hi == high:
         return 1
 
     metrics.comparisons += 1
     if arr[run_hi] < arr[low]:
-        # Strictly decreasing run
         run_hi += 1
         while run_hi < high:
             metrics.comparisons += 1
@@ -120,7 +82,6 @@ def _count_run_and_make_ascending(
         _reverse_slice(arr, low, run_hi, metrics)
         metrics.extra["reversed_runs"] = int(metrics.extra["reversed_runs"]) + 1
     else:
-        # Non-decreasing (ascending) run
         run_hi += 1
         while run_hi < high:
             metrics.comparisons += 1
@@ -139,7 +100,6 @@ def _insertion_sort_extend(
     start: int,
     metrics: OperationMetrics,
 ) -> None:
-    """Extend an already-sorted prefix arr[low:start] to arr[low:high] stably."""
     if start <= low:
         start = low + 1
 
@@ -169,12 +129,6 @@ def _gallop_right(
     length: int,
     metrics: OperationMetrics,
 ) -> int:
-    """Locate the offset k in [0, length] where seq[base:base+k] <= key < seq[base+k:].
-
-    Uses exponential search (galloping) followed by binary search.
-    Because it skips all elements ``<= key``, placing ``key`` after those elements
-    from the left run preserves stability.
-    """
     if length <= 0:
         return 0
 
@@ -195,7 +149,6 @@ def _gallop_right(
     if ofs > length:
         ofs = length
 
-    # Binary search in seq[base + last_ofs + 1 : base + ofs]
     left = last_ofs + 1
     right = ofs
     while left < right:
@@ -215,12 +168,6 @@ def _gallop_left(
     length: int,
     metrics: OperationMetrics,
 ) -> int:
-    """Locate the offset k in [0, length] where seq[base:base+k] < key <= seq[base+k:].
-
-    Uses exponential search (galloping) followed by binary search.
-    Because it skips only elements strictly ``< key`` from the right run,
-    equal elements in the left run precede equal elements in the right run.
-    """
     if length <= 0:
         return 0
 
@@ -241,7 +188,6 @@ def _gallop_left(
     if ofs > length:
         ofs = length
 
-    # Binary search in seq[base + last_ofs + 1 : base + ofs]
     left = last_ofs + 1
     right = ofs
     while left < right:
@@ -261,7 +207,6 @@ def _merge_runs(
     min_gallop: int,
     metrics: OperationMetrics,
 ) -> None:
-    """Stably merge two adjacent sorted runs ``run1`` and ``run2`` with Galloping Mode."""
     base1, len1 = run1.start, run1.length
     base2, len2 = run2.start, run2.length
 
@@ -280,7 +225,6 @@ def _merge_runs(
     right_wins = 0
 
     while i < len1 and j < len2:
-        # One-by-one pairwise comparison mode
         metrics.comparisons += 1
         if right_buf[j] < left_buf[i]:
             arr[dest] = right_buf[j]
@@ -296,13 +240,11 @@ def _merge_runs(
             right_wins = 0
         dest += 1
 
-        # Switch to Galloping Mode (AdaptMerge) if one run wins repeatedly
         if (left_wins >= min_gallop or right_wins >= min_gallop) and i < len1 and j < len2:
             metrics.extra["gallop_activations"] = int(metrics.extra["gallop_activations"]) + 1
 
             while i < len1 and j < len2:
                 if left_wins >= min_gallop:
-                    # Find how many elements in left_buf[i:len1] are <= right_buf[j]
                     count1 = _gallop_right(right_buf[j], left_buf, i, len1 - i, metrics)
                     if count1 > 0:
                         arr[dest : dest + count1] = left_buf[i : i + count1]
@@ -314,7 +256,6 @@ def _merge_runs(
                         )
                     if i >= len1:
                         break
-                    # Copy the element from right_buf[j] that stopped the gallop
                     arr[dest] = right_buf[j]
                     dest += 1
                     j += 1
@@ -324,7 +265,6 @@ def _merge_runs(
                     if count1 < min_gallop:
                         break
                 else:
-                    # Find how many elements in right_buf[j:len2] are < left_buf[i]
                     count2 = _gallop_left(left_buf[i], right_buf, j, len2 - j, metrics)
                     if count2 > 0:
                         arr[dest : dest + count2] = right_buf[j : j + count2]
@@ -336,7 +276,6 @@ def _merge_runs(
                         )
                     if j >= len2:
                         break
-                    # Copy the element from left_buf[i] that stopped the gallop
                     arr[dest] = left_buf[i]
                     dest += 1
                     i += 1
@@ -363,7 +302,6 @@ def _merge_at(
     min_gallop: int,
     metrics: OperationMetrics,
 ) -> None:
-    """Merge pending runs at stack[idx] and stack[idx + 1] in-place on the stack."""
     run1 = stack[idx]
     run2 = stack[idx + 1]
     _merge_runs(arr, run1, run2, min_gallop, metrics)
@@ -377,13 +315,6 @@ def _merge_collapse(
     min_gallop: int,
     metrics: OperationMetrics,
 ) -> None:
-    """Enforce TimSort stack invariants:
-
-    1. stack[-3].length > stack[-2].length + stack[-1].length
-    2. stack[-2].length > stack[-1].length
-    Includes the 4-run check (stack[-4]) to prevent the historical TimSort
-    stack-overflow bug discovered by de Gouw et al. (2015).
-    """
     while len(stack) > 1:
         n = len(stack) - 2
         if (
@@ -406,7 +337,6 @@ def _merge_force_collapse(
     min_gallop: int,
     metrics: OperationMetrics,
 ) -> None:
-    """Merge all remaining runs on the stack until a single sorted run remains."""
     while len(stack) > 1:
         n = len(stack) - 2
         if n > 0 and stack[n - 1].length < stack[n + 1].length:
@@ -421,26 +351,6 @@ def timsort(
     min_gallop: int = DEFAULT_MIN_GALLOP,
     in_place: bool = False,
 ) -> RunResult[list[T]]:
-    """Sort a sequence in ascending order using TimSort and return metrics.
-
-    Args:
-        data: Input sequence of mutually comparable elements (not str or bytes).
-        min_run: Optional explicit minimum run length. When ``None``, computed
-            dynamically via ``compute_min_run(len(data))`` in ``[16, 32]``.
-        min_gallop: Consecutive wins from a single run required before switching
-            from pairwise comparisons to Galloping Mode (default: 7).
-        in_place: If True and ``data`` is a ``list``, sort ``data`` directly;
-            otherwise sort a shallow list copy.
-
-    Returns:
-        RunResult containing the sorted list, OperationMetrics, elapsed time,
-        and algorithm metadata.
-
-    Raises:
-        TypeError: If ``data`` is not a sequence, is a ``str``/``bytes``, or
-            contains elements that cannot be compared.
-        ValueError: If ``min_run < 1`` or ``min_gallop < 1``.
-    """
     if isinstance(data, (str, bytes, bytearray)) or not isinstance(data, Sequence):
         raise TypeError("Input data must be a sequence of comparable elements (not str or bytes).")
     if min_run is not None and min_run < 1:
@@ -515,8 +425,6 @@ def timsort(
 
 
 class TimSort(Generic[T]):
-    """Object-oriented interface for TimSort compatible with the workbench."""
-
     metadata: AlgorithmMetadata = TIMSORT_METADATA
 
     def __init__(
@@ -533,7 +441,6 @@ class TimSort(Generic[T]):
         self.min_gallop = min_gallop
 
     def sort(self, data: Sequence[T], *, in_place: bool = False) -> RunResult[list[T]]:
-        """Execute TimSort on ``data`` and return a ``RunResult``."""
         return timsort(
             data,
             min_run=self.min_run,
@@ -542,5 +449,4 @@ class TimSort(Generic[T]):
         )
 
     def __call__(self, data: Sequence[T], *, in_place: bool = False) -> RunResult[list[T]]:
-        """Allow calling the instance directly like a function."""
         return self.sort(data, in_place=in_place)

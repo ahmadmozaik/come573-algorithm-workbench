@@ -1,18 +1,3 @@
-"""IntroSort (Introspective Sort) implementation with operation instrumentation.
-
-References:
-    - Musser, D. R. (1997). "Introspective Sorting and Selection Algorithms."
-      Software: Practice and Experience, 27(8), 983-993.
-    - Lammich, P. (2020). "Efficient Verified Implementation of Introsort and Pdqsort."
-      IJCAR 2020, Lecture Notes in Artificial Intelligence, vol. 12167, pp. 307-323.
-      https://doi.org/10.1007/978-3-030-51054-1_18
-    - Akobre, S., Wiredu, J. K., Aabaah, I., & Wumpini, U. A. (2025).
-      "A Unified Framework for Theoretical and Experimental Evaluation of Classical
-      and Modern Sorting Algorithms in Real-Time Systems." Journal of Information
-      Systems and Informatics, 7(4), 3143-3185.
-      https://doi.org/10.63158/journalisi.v7i4.1287
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -35,16 +20,11 @@ INTROSORT_METADATA = AlgorithmMetadata(
     stable=False,
     in_place=True,
     requires_sorted_input=False,
-    notes=(
-        "Unstable, in-place hybrid sorting algorithm combining QuickSort "
-        "(median-of-three pivot), HeapSort fallback when recursion depth reaches "
-        "2 * floor(log2(n)), and a final Insertion Sort pass for small subarrays."
-    ),
+    notes="Hybrid sorting combining QuickSort, HeapSort, and Insertion Sort.",
 )
 
 
 def compute_max_depth(n: int) -> int:
-    """Compute the standard IntroSort recursion depth limit 2 * floor(log2(n))."""
     if n <= 1:
         return 0
     return 2 * (n.bit_length() - 1)
@@ -57,7 +37,6 @@ def _select_median_of_three(
     high_inclusive: int,
     metrics: OperationMetrics,
 ) -> tuple[Any, int]:
-    """Return the median value and index among (low, mid, high_inclusive)."""
     a, b, c = arr[low], arr[mid], arr[high_inclusive]
 
     metrics.comparisons += 1
@@ -85,14 +64,6 @@ def _partition_pivot(
     high: int,
     metrics: OperationMetrics,
 ) -> int:
-    """Partition slice arr[low:high] around the median-of-three pivot.
-
-    Elements strictly less than the pivot are placed in arr[low:cut], and
-    elements greater than or equal to the pivot are placed in arr[cut:high].
-    If all elements in the slice are >= pivot (so cut == low), the minimum
-    (pivot) is placed at arr[low] and cut = low + 1 is returned to guarantee
-    partition progress.
-    """
     mid = low + (high - low - 1) // 2
     pivot, _ = _select_median_of_three(arr, low, mid, high - 1, metrics)
 
@@ -123,9 +94,6 @@ def _partition_pivot(
             break
 
     if i == low:
-        # Every element in arr[low:high] is >= pivot (e.g., all duplicates or
-        # pivot is the minimum). Move an occurrence of pivot to arr[low] and
-        # advance cut by 1 so the recursion strictly shrinks the slice.
         pivot_pos = low
         for k in range(low, high):
             metrics.comparisons += 1
@@ -148,7 +116,6 @@ def _sift_down(
     heap_size: int,
     metrics: OperationMetrics,
 ) -> None:
-    """Restore max-heap property within slice starting at `base`."""
     while True:
         left_child = 2 * root + 1
         if left_child >= heap_size:
@@ -180,16 +147,13 @@ def _heapsort_slice(
     high: int,
     metrics: OperationMetrics,
 ) -> None:
-    """Sort slice arr[low:high] in-place using max-heap HeapSort."""
     size = high - low
     if size <= 1:
         return
 
-    # Phase 1: Build max-heap in-place
     for start in range((size // 2) - 1, -1, -1):
         _sift_down(arr, low, start, size, metrics)
 
-    # Phase 2: Repeatedly extract maximum element to the end of the slice
     for end in range(size - 1, 0, -1):
         arr[low], arr[low + end] = arr[low + end], arr[low]
         metrics.swaps += 1
@@ -203,7 +167,6 @@ def _insertion_sort_range(
     high: int,
     metrics: OperationMetrics,
 ) -> None:
-    """Sort arr[low:high] in-place using Insertion Sort (FINAL_INSORT)."""
     for i in range(low + 1, high):
         key = arr[i]
         j = i - 1
@@ -231,7 +194,6 @@ def _introsort_aux(
     threshold: int,
     metrics: OperationMetrics,
 ) -> None:
-    """Recursive IntroSort helper (INTROSORT_AUX)."""
     size = high - low
     if size <= threshold:
         return
@@ -256,26 +218,6 @@ def introsort(
     max_depth: int | None = None,
     in_place: bool = False,
 ) -> RunResult[list[T]]:
-    """Sort a sequence in ascending order using IntroSort and return metrics.
-
-    Args:
-        data: Input sequence of mutually comparable elements (not str or bytes).
-        threshold: Subarray size cutoff at or below which QuickSort stops and
-            defers to the final Insertion Sort pass (default: 16).
-        max_depth: Optional override for maximum QuickSort recursion depth.
-            Defaults to ``2 * floor(log2(n))``.
-        in_place: If True and ``data`` is a ``list``, sort ``data`` directly
-            in-place; otherwise sort a shallow list copy.
-
-    Returns:
-        RunResult containing the sorted list, OperationMetrics, elapsed time,
-        and algorithm metadata.
-
-    Raises:
-        TypeError: If ``data`` is not a sequence, is a ``str``/``bytes``, or
-            contains elements that cannot be compared.
-        ValueError: If ``threshold < 1`` or ``max_depth < 0``.
-    """
     if isinstance(data, (str, bytes, bytearray)) or not isinstance(data, Sequence):
         raise TypeError("Input data must be a sequence of comparable elements (not str or bytes).")
     if threshold < 1:
@@ -326,8 +268,6 @@ def introsort(
 
 
 class IntroSort(Generic[T]):
-    """Object-oriented interface for IntroSort compatible with the workbench."""
-
     metadata: AlgorithmMetadata = INTROSORT_METADATA
 
     def __init__(
@@ -344,7 +284,6 @@ class IntroSort(Generic[T]):
         self.max_depth = max_depth
 
     def sort(self, data: Sequence[T], *, in_place: bool = False) -> RunResult[list[T]]:
-        """Execute IntroSort on ``data`` and return a ``RunResult``."""
         return introsort(
             data,
             threshold=self.threshold,
@@ -353,5 +292,4 @@ class IntroSort(Generic[T]):
         )
 
     def __call__(self, data: Sequence[T], *, in_place: bool = False) -> RunResult[list[T]]:
-        """Allow calling the instance directly like a function."""
         return self.sort(data, in_place=in_place)
