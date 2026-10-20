@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+import csv
+from dataclasses import asdict, dataclass
+import json
+from pathlib import Path
+import random
 import time
 from typing import Any, Generic, TypeVar
 
@@ -64,6 +68,21 @@ class ReferenceComparisonReport(Generic[T]):
     introsort_result: RunResult[list[T]]
     timsort_result: RunResult[list[T]]
     reference_result: RunResult[list[T]]
+
+
+@dataclass(frozen=True, slots=True)
+class BenchmarkRow:
+    pattern: str
+    size: int
+    algorithm: str
+    comparisons: int
+    swaps: int
+    writes: int
+    recursive_calls: int
+    elapsed_ms: float
+    matches_reference: bool
+    stable_match: bool
+    extra: dict[str, int | float | str]
 
 
 def python_reference_sort(data: Sequence[T]) -> RunResult[list[T]]:
@@ -142,3 +161,154 @@ def compare_with_python_reference(data: Sequence[T]) -> ReferenceComparisonRepor
         timsort_result=timsort_res,
         reference_result=reference_res,
     )
+
+
+def generate_pattern_dataset(pattern: str, size: int, seed: int = 573) -> list[int]:
+    rng = random.Random(seed + size)
+    if pattern == "sorted":
+        return list(range(size))
+    if pattern == "reverse_sorted":
+        return list(range(size, 0, -1))
+    if pattern == "nearly_sorted":
+        arr = list(range(size))
+        swaps = max(1, size // 20)
+        for _ in range(swaps):
+            i = rng.randrange(size)
+            j = rng.randrange(size)
+            arr[i], arr[j] = arr[j], arr[i]
+        return arr
+    if pattern == "random":
+        return [rng.randint(-size * 2, size * 2) for _ in range(size)]
+    if pattern == "duplicates":
+        return [rng.randint(0, max(1, size // 10)) for _ in range(size)]
+    if pattern == "staircase":
+        step = max(4, size // 10)
+        data: list[int] = []
+        block = 0
+        while len(data) < size:
+            run_len = min(step, size - len(data))
+            start = (9 - (block % 10)) * step * 2
+            data.extend(range(start, start + run_len))
+            block += 1
+        return data
+    raise ValueError(f"Unknown pattern: {pattern}")
+
+
+def run_reference_benchmark_suite(
+    sizes: Sequence[int] = (100, 1000, 5000),
+    patterns: Sequence[str] = (
+        "sorted",
+        "reverse_sorted",
+        "nearly_sorted",
+        "random",
+        "duplicates",
+        "staircase",
+    ),
+    seed: int = 573,
+) -> list[BenchmarkRow]:
+    rows: list[BenchmarkRow] = []
+    for size in sizes:
+        for pattern in patterns:
+            dataset = generate_pattern_dataset(pattern, size, seed=seed)
+            report = compare_with_python_reference(dataset)
+
+            for algo_name, res, matches, stable_ok in (
+                (
+                    "IntroSort",
+                    report.introsort_result,
+                    report.introsort_matches_reference,
+                    False,
+                ),
+                (
+                    "TimSort",
+                    report.timsort_result,
+                    report.timsort_matches_reference,
+                    report.timsort_preserves_reference_stability,
+                ),
+                (
+                    "Python Reference",
+                    report.reference_result,
+                    True,
+                    True,
+                ),
+            ):
+                elapsed_ms = (res.elapsed_seconds or 0.0) * 1000.0
+                rows.append(
+                    BenchmarkRow(
+                        pattern=pattern,
+                        size=size,
+                        algorithm=algo_name,
+                        comparisons=res.metrics.comparisons,
+                        swaps=res.metrics.swaps,
+                        writes=res.metrics.writes,
+                        recursive_calls=res.metrics.recursive_calls,
+                        elapsed_ms=round(elapsed_ms, 4),
+                        matches_reference=matches,
+                        stable_match=stable_ok,
+                        extra=dict(res.metrics.extra),
+                    )
+                )
+    return rows
+
+
+def export_comparison_results(
+    rows: Sequence[BenchmarkRow],
+    output_dir: str | Path = "benchmark-output",
+) -> dict[str, Path]:
+    out_path = Path(output_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    csv_path = out_path / "hybrid_sorting_comparison.csv"
+    json_path = out_path / "hybrid_sorting_comparison.json"
+    md_path = out_path / "hybrid_sorting_comparison.md"
+
+    with csv_path.open("w", newline="", encoding="utf-8") as csv_file:
+        writer = csv.writer(csv_file)
+        writer.writerow(
+            [
+                "pattern",
+                "size",
+                "algorithm",
+                "comparisons",
+                "swaps",
+                "writes",
+                "recursive_calls",
+                "elapsed_ms",
+                "matches_reference",
+                "stable_match",
+            ]
+        )
+        for row in rows:
+            writer.writerow(
+                [
+                    row.pattern,
+                    row.size,
+                    row.algorithm,
+                    row.comparisons,
+                    row.swaps,
+                    row.writes,
+                    row.recursive_calls,
+                    f"{row.elapsed_ms:.4f}",
+                    row.matches_reference,
+                    row.stable_match,
+                ]
+            )
+
+    with json_path.open("w", encoding="utf-8") as json_file:
+        json.dump([asdict(row) for row in rows], json_file, indent=2)
+
+    md_lines = [
+        "# Hybrid Sorting Benchmark and Reference Comparison Results",
+        "",
+        "| Pattern | Size (n) | Algorithm | Comparisons | Swaps | Writes | Recursive Calls | Time (ms) | Correct | Stable Match |",
+        "|---|---:|---|---:|---:|---:|---:|---:|:---:|:---:|",
+    ]
+    for row in rows:
+        md_lines.append(
+            f"| `{row.pattern}` | {row.size} | {row.algorithm} | {row.comparisons} | "
+            f"{row.swaps} | {row.writes} | {row.recursive_calls} | {row.elapsed_ms:.4f} | "
+            f"{'Yes' if row.matches_reference else 'No'} | {'Yes' if row.stable_match else 'No'} |"
+        )
+    md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+
+    return {"csv": csv_path, "json": json_path, "markdown": md_path}

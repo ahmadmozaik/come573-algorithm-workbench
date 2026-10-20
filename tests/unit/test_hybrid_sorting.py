@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from pathlib import Path
 import random
+import tempfile
 import unittest
 from typing import Any
 
@@ -13,8 +15,10 @@ from algorithm_workbench.algorithms.sorting import (
     compare_with_python_reference,
     compute_max_depth,
     compute_min_run,
+    export_comparison_results,
     introsort,
     python_reference_sort,
+    run_reference_benchmark_suite,
     timsort,
 )
 
@@ -227,6 +231,16 @@ class ReferenceComparisonTests(unittest.TestCase):
                 self.assertTrue(report.introsort_matches_reference)
                 self.assertTrue(report.timsort_matches_reference)
                 self.assertTrue(report.timsort_preserves_reference_stability)
+
+    def test_export_comparison_results_writes_files(self) -> None:
+        rows = run_reference_benchmark_suite(sizes=(50,), patterns=("sorted", "random"))
+        self.assertEqual(len(rows), 6)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            saved = export_comparison_results(rows, output_dir=Path(tmp_dir))
+            self.assertTrue(saved["csv"].is_file())
+            self.assertTrue(saved["json"].is_file())
+            self.assertTrue(saved["markdown"].is_file())
 
 
 if __name__ == "__main__":
