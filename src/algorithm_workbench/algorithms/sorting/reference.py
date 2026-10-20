@@ -2,8 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 import csv
-from dataclasses import asdict, dataclass
-import json
+from dataclasses import dataclass
 from pathlib import Path
 import random
 import time
@@ -254,13 +253,11 @@ def run_reference_benchmark_suite(
 def export_comparison_results(
     rows: Sequence[BenchmarkRow],
     output_dir: str | Path = "benchmark-output",
-) -> dict[str, Path]:
+) -> Path:
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
 
     csv_path = out_path / "hybrid_sorting_comparison.csv"
-    json_path = out_path / "hybrid_sorting_comparison.json"
-    md_path = out_path / "hybrid_sorting_comparison.md"
 
     with csv_path.open("w", newline="", encoding="utf-8") as csv_file:
         writer = csv.writer(csv_file)
@@ -294,21 +291,4 @@ def export_comparison_results(
                 ]
             )
 
-    with json_path.open("w", encoding="utf-8") as json_file:
-        json.dump([asdict(row) for row in rows], json_file, indent=2)
-
-    md_lines = [
-        "# Hybrid Sorting Benchmark and Reference Comparison Results",
-        "",
-        "| Pattern | Size (n) | Algorithm | Comparisons | Swaps | Writes | Recursive Calls | Time (ms) | Correct | Stable Match |",
-        "|---|---:|---|---:|---:|---:|---:|---:|:---:|:---:|",
-    ]
-    for row in rows:
-        md_lines.append(
-            f"| `{row.pattern}` | {row.size} | {row.algorithm} | {row.comparisons} | "
-            f"{row.swaps} | {row.writes} | {row.recursive_calls} | {row.elapsed_ms:.4f} | "
-            f"{'Yes' if row.matches_reference else 'No'} | {'Yes' if row.stable_match else 'No'} |"
-        )
-    md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
-
-    return {"csv": csv_path, "json": json_path, "markdown": md_path}
+    return csv_path

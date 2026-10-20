@@ -237,10 +237,9 @@ class ReferenceComparisonTests(unittest.TestCase):
         self.assertEqual(len(rows), 6)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            saved = export_comparison_results(rows, output_dir=Path(tmp_dir))
-            self.assertTrue(saved["csv"].is_file())
-            self.assertTrue(saved["json"].is_file())
-            self.assertTrue(saved["markdown"].is_file())
+            csv_path = export_comparison_results(rows, output_dir=Path(tmp_dir))
+            self.assertTrue(csv_path.is_file())
+            self.assertEqual(csv_path.suffix, ".csv")
 
 
 if __name__ == "__main__":

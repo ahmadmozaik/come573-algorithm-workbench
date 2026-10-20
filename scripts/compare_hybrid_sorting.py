@@ -11,13 +11,13 @@ from algorithm_workbench.algorithms.sorting import (
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Run IntroSort, TimSort, and Python Reference comparisons and export results."
+        description="Run IntroSort, TimSort, and Python Reference comparisons and export CSV."
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=Path("benchmark-output"),
-        help="Directory where CSV, JSON, and Markdown result files will be saved.",
+        help="Directory where the CSV result file will be saved.",
     )
     parser.add_argument(
         "--sizes",
@@ -29,7 +29,7 @@ def main() -> int:
     args = parser.parse_args()
 
     rows = run_reference_benchmark_suite(sizes=args.sizes)
-    saved_files = export_comparison_results(rows, output_dir=args.output_dir)
+    csv_path = export_comparison_results(rows, output_dir=args.output_dir)
 
     print(
         f"{'Pattern':<16} {'Size':>6} {'Algorithm':<18} "
@@ -42,9 +42,7 @@ def main() -> int:
             f"{row.comparisons:>12} {row.swaps:>10} {row.writes:>10} {row.elapsed_ms:>10.4f}"
         )
 
-    print("\nSaved files:")
-    for fmt, file_path in saved_files.items():
-        print(f"  - {fmt}: {file_path}")
+    print(f"\nSaved CSV: {csv_path}")
 
     return 0
 
